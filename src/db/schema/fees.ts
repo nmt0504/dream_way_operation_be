@@ -90,6 +90,8 @@ export const payments = core.table(
     method: paymentMethod('method').notNull(),
     paidOn: date('paid_on').notNull(),
     receiptNo: text('receipt_no').notNull(),
+    // who handed over the money, printed on the receipt, e.g. "Trần Thị Mai (Mẹ)"
+    payerName: text('payer_name'),
     note: text('note'),
     collectedBy: uuid('collected_by').references(() => users.id),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

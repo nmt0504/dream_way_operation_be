@@ -83,7 +83,11 @@ describe('fee status on student profile and attendance', () => {
     const profile = await api()
       .get(`/api/v1/students/${overdue.student.id}`)
       .set(bearer(staff.token));
-    expect(profile.body.data.fee).toEqual({ status: 'overdue', outstanding: 1_000_000 });
+    expect(profile.body.data.fee).toMatchObject({
+      status: 'overdue',
+      outstanding: 1_000_000,
+      paid_total: 0,
+    });
     const teacherProfile = await api()
       .get(`/api/v1/students/${overdue.student.id}`)
       .set(bearer(teacherUser.token));

@@ -20,7 +20,7 @@ export const list: RequestHandler = async (req, res) => {
 
 export const summary: RequestHandler = async (req, res) => {
   const filters = parse(invoiceFiltersQuery, req.query);
-  res.json({ data: await invoicesService.summarizeInvoices(currentUser(req), filters) });
+  res.json(await invoicesService.summarizeInvoices(currentUser(req), filters));
 };
 
 export const create: RequestHandler = async (req, res) => {

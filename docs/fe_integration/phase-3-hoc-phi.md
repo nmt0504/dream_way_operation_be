@@ -101,6 +101,7 @@ Tiền là số nguyên VND. FE tự định dạng `3.200.000đ`.
   "amount": 1600000,
   "method": "cash",
   "paid_on": "2026-12-03",
+  "payer_name": "Trần Thị Mai (Mẹ)",
   "note": "Mẹ đóng",
   "collected_by": { "id": "…", "full_name": "Trần Thu Hà" },
   "created_at": "2026-12-03T02:15:00.000Z",
@@ -114,6 +115,7 @@ Tiền là số nguyên VND. FE tự định dạng `3.200.000đ`.
 | ------------ | --------------------------------------------------------------------- |
 | `receipt_no` | Số biên nhận `PT-YYMM-NNNN`, `YYMM` là tháng của `paid_on`            |
 | `method`     | `cash` (tiền mặt) \| `transfer` (chuyển khoản)                        |
+| `payer_name` | Người nộp tiền, in trên biên nhận; `null` nếu không nhập              |
 | `voided_*`   | Khác `null` khi phiếu đã bị hủy. FE hiện phiếu hủy bị gạch, kèm lý do |
 
 Phiếu thu **không sửa, không xóa**, chỉ hủy (Admin) kèm lý do. Muốn sửa số tiền thì hủy phiếu rồi thu lại.
@@ -175,13 +177,30 @@ Trạng thái học phí của **học viên** (gộp mọi hóa đơn chưa h�
 
 #### `GET /students/{id}`
 
-Admin và nhân viên nhận thêm `fee`; giáo viên **không có** trường này:
+Admin và nhân viên nhận thêm `fee` (thẻ học phí trên hồ sơ); giáo viên **không có** trường này:
 
 ```json
-{ "fee": { "status": "overdue", "outstanding": 1600000 } }
+{
+  "fee": {
+    "status": "paid",
+    "outstanding": 0,
+    "paid_total": 4800000,
+    "next_period": { "period_start": "2026-12-01", "due_date": "2026-12-10", "invoiced": false }
+  }
+}
 ```
 
-`outstanding` là tổng số còn thiếu của mọi hóa đơn chưa hủy.
+| Trường        | Ý nghĩa                                                                                             |
+| ------------- | --------------------------------------------------------------------------------------------------- |
+| `status`      | `overdue` \| `owing` \| `paid` (xem bảng ở `GET /students?fee_status=`)                             |
+| `outstanding` | Tổng số còn thiếu của mọi hóa đơn chưa hủy ("Còn thiếu")                                            |
+| `paid_total`  | Tổng đã thu trên mọi hóa đơn chưa hủy ("Đã đóng từ đầu khóa")                                       |
+| `next_period` | Kỳ tới ("Kỳ tới 10/12"); `null` khi không có kỳ nào sắp tới (bảo lưu, lớp theo khóa đã có hóa đơn…) |
+
+`next_period` lấy cái có `due_date` sớm nhất trong hai nguồn:
+
+- Hóa đơn còn nợ **chưa tới hạn** (`due_date` từ hôm nay trở đi): `invoiced: true`.
+- Với lớp thu theo tháng mà ghi danh đang học: tháng đầu tiên **chưa có hóa đơn**, tính theo cấu hình lớp: `invoiced: false`. Hóa đơn này sẽ được tạo vào ngày `period_start` (ngày 1 của tháng), nên FE ghi "Hóa đơn tạo đầu tháng 12".
 
 #### `GET /sessions/{id}/attendance` (và response của `PUT`)
 
@@ -189,19 +208,21 @@ Admin và nhân viên nhận thêm `fee_status` (`owing` | `overdue` | `paid`) t
 
 ### 5.2 Danh sách và tổng hợp
 
-#### `GET /invoices?status=&class_id=&branch_id=&page=&page_size=`
+#### `GET /invoices?status=&period=&q=&class_id=&branch_id=&page=&page_size=`
 
 Quyền: `invoices.read`. Có phân trang.
 
-- `status`: một hoặc nhiều giá trị cách nhau bằng dấu phẩy, ví dụ `?status=overdue,partial`.
+- `status`: một hoặc nhiều giá trị cách nhau bằng dấu phẩy. Tab "Chưa thu" dùng `?status=overdue,partial,unpaid`, tab "Đã thu" dùng `?status=paid`.
+- `period`: kỳ `YYYY-MM` (bộ lọc "Tháng 11/2026"). Lấy hóa đơn có `period_start` nằm trong tháng đó, cùng tháng với `YYMM` trong mã `HD-YYMM-…`. Hóa đơn tháng 11 có hạn 01/12 vẫn thuộc kỳ 11. Hóa đơn theo khóa thuộc kỳ của tháng bắt đầu.
+- `q`: ô "Tìm học viên". Tìm theo tên học viên (không cần dấu), mã học viên hoặc mã hóa đơn. Nhiều từ thì phải khớp tất cả.
 - `branch_id`: cơ sở của lớp. Cơ sở không được gán thì `403 BRANCH_NOT_ASSIGNED`.
 - **Thứ tự theo mức cần xử lý (FEE-03):** `overdue` → `partial` → `unpaid` → `paid` → `cancelled`. Trong cùng trạng thái thì hạn đóng sớm lên trước.
 
 Response: `{ "data": Invoice[], "meta": { "page", "page_size", "total" } }`.
 
-#### `GET /invoices/summary?class_id=&branch_id=`
+#### `GET /invoices/summary?period=&class_id=&branch_id=`
 
-Quyền: `invoices.read`. Dùng cho các thẻ số liệu và tab đếm trên màn học phí. Luôn trả đủ 5 trạng thái theo thứ tự cố định:
+Quyền: `invoices.read`. Dùng cho các thẻ số liệu và tab đếm trên màn học phí. Lọc giống `GET /invoices` (không có `status`, `q`). `data` luôn đủ 5 trạng thái theo thứ tự cố định; `totals` tính trên các hóa đơn **chưa hủy**:
 
 ```json
 {
@@ -235,11 +256,27 @@ Quyền: `invoices.read`. Dùng cho các thẻ số liệu và tab đếm trên 
       "balance": 0
     },
     { "status": "cancelled", "count": 1, "total_amount": 3200000, "paid_amount": 0, "balance": 0 }
-  ]
+  ],
+  "totals": {
+    "count": 60,
+    "total_amount": 192000000,
+    "paid_amount": 134400000,
+    "balance": 57600000,
+    "owing_count": 20,
+    "owing_students": 18
+  }
 }
 ```
 
-Tổng còn phải thu = cộng `balance` của `unpaid` + `partial` + `overdue`.
+Map sang màn "Học phí" (`?period=2026-11`):
+
+| Thẻ / tab trên UI                            | Lấy từ                                                               |
+| -------------------------------------------- | -------------------------------------------------------------------- |
+| "Phải thu tháng 11 · 248,5 tr · 172 hóa đơn" | `totals.total_amount`, `totals.count`                                |
+| "Đã thu · 216,1 tr · 151 hóa đơn"            | `totals.paid_amount`; số hóa đơn: `count` của dòng `paid`            |
+| "Còn phải thu · 32,4 tr · 21 học viên"       | `totals.balance`, `totals.owing_students` (mỗi học viên đếm một lần) |
+| "Quá hạn · 6 hóa đơn"                        | `count` của dòng `overdue`                                           |
+| Tab "Chưa thu · N"                           | `totals.owing_count` (số hóa đơn, khớp số dòng của tab)              |
 
 #### `GET /students/{id}/invoices`
 
@@ -248,9 +285,11 @@ Quyền: `invoices.read`. **Không phân trang**: trả mọi hóa đơn của h
 ```json
 {
   "data": [ Invoice, … ],
-  "fee": { "status": "owing", "outstanding": 1600000 }
+  "fee": { "status": "owing", "outstanding": 1600000, "paid_total": 3200000, "next_period": { … } }
 }
 ```
+
+`fee` giống hệt `fee` của `GET /students/{id}`.
 
 Học viên ngoài phạm vi thì `404 STUDENT_NOT_FOUND`.
 
@@ -258,7 +297,15 @@ Học viên ngoài phạm vi thì `404 STUDENT_NOT_FOUND`.
 
 #### `GET /invoices/{id}`
 
-Quyền: `invoices.read`. Trả `Invoice` kèm `payments: Payment[]` (gồm cả phiếu đã hủy, cũ nhất lên trước).
+Quyền: `invoices.read`. Trả `Invoice` kèm:
+
+- `guardian`: phụ huynh chính của học viên (không có ai là chính thì lấy người đầu tiên), cho dòng "Phụ huynh · SĐT" trên panel chi tiết. `null` nếu học viên chưa có phụ huynh.
+
+  ```json
+  { "id": "…", "full_name": "Trần Thị Mai", "phone": "0903118552", "relation": "Mẹ" }
+  ```
+
+- `payments: Payment[]`: gồm cả phiếu đã hủy, cũ nhất lên trước.
 
 #### `POST /invoices`
 
@@ -283,7 +330,7 @@ Quyền: `invoices.manage`. Nhận `Idempotency-Key`. Tạo hóa đơn thủ cô
 - `period_end < period_start` thì `422 VALIDATION_ERROR` (`field: "period_end"`).
 - Ghi danh đã có hóa đơn cho kỳ có `period_start` này thì `409 INVOICE_PERIOD_EXISTS`.
 
-Response `201`: `Invoice` kèm `payments: []`.
+Response `201`: `Invoice` kèm `guardian` và `payments: []`. `PATCH` và `cancel` bên dưới trả cùng dạng này.
 
 #### `PATCH /invoices/{id}`
 
@@ -305,8 +352,16 @@ Trả `Invoice` kèm `payments`, với `status: "cancelled"`.
 Quyền: `invoices.manage`. **Luôn gửi `Idempotency-Key`**: mạng lỗi thì thử lại với **cùng key** để không thu trùng.
 
 ```json
-{ "amount": 1600000, "method": "cash", "paid_on": "2026-12-03", "note": "Mẹ đóng" }
+{
+  "amount": 1600000,
+  "method": "cash",
+  "paid_on": "2026-12-03",
+  "payer_name": "Trần Thị Mai (Mẹ)",
+  "note": "Mẹ đóng"
+}
 ```
+
+- `payer_name`: không bắt buộc, tối đa 100 ký tự. In ở dòng "Người nộp" và dưới chữ ký "Người nộp tiền" trên biên nhận. Gợi ý FE điền sẵn từ `guardian` của hóa đơn: `"{full_name} ({relation})"`.
 
 - `amount`: số nguyên > 0. Thu một phần được.
 - `paid_on`: không bắt buộc, mặc định hôm nay. Không được sau hôm nay (`422`, `field: "paid_on"`).
@@ -351,7 +406,7 @@ Quyền: `invoices.read`. Mặc định `format=pdf`.
 | `png`    | `image/png`       | 839 × 1191 px (A5 ở 2x), để gửi phụ huynh qua Zalo |
 
 - Header `Content-Disposition: inline; filename="PT-2612-0007.pdf"`.
-- Biên nhận gồm: tên trung tâm và cơ sở, số biên nhận, ngày thu, học viên, lớp, mã hóa đơn, kỳ học phí, hình thức, ghi chú, tổng hóa đơn, **đã thu trước đó**, **số tiền thu lần này**, **còn lại** (tính tại thời điểm thu), chỗ ký của người nộp và người thu.
+- Biên nhận gồm: tên trung tâm và cơ sở, số biên nhận, ngày thu, học viên, lớp, mã hóa đơn, kỳ học phí, người nộp (nếu có), hình thức, ghi chú, tổng hóa đơn, **đã thu trước đó**, **số tiền thu lần này**, **còn lại** (tính tại thời điểm thu), chỗ ký của người nộp và người thu.
 - Phiếu đã hủy vẫn in được, có dòng đỏ "ĐÃ HỦY – lý do".
 - Endpoint cần Bearer token, nên **không** dùng thẳng URL trong `<img src>` / `<a href>`. Hãy `fetch` với header `Authorization`, lấy `blob()`, rồi:
   - In: `URL.createObjectURL(blob)` → mở trong iframe ẩn hoặc tab mới → `print()`.
@@ -383,8 +438,8 @@ FE kiểm tra **có trường hay không** (`'fee' in data`) để ẩn cột / 
 
 **Thu tiền tại quầy (nhân viên):**
 
-1. Tìm học viên (`GET /students?q=`) → mở `GET /students/{id}/invoices`, hoặc từ màn học phí `GET /invoices?status=overdue,partial,unpaid`.
-2. Chọn hóa đơn → màn thu tiền điền sẵn `amount = balance`; nhân viên có thể sửa thành số nhỏ hơn để thu một phần.
+1. Trên màn học phí, gõ vào ô "Tìm học viên" → `GET /invoices?q=…&status=overdue,partial,unpaid`. Hoặc từ hồ sơ học viên → `GET /students/{id}/invoices`.
+2. Chọn hóa đơn → màn thu tiền điền sẵn `amount = balance` và `payer_name` từ `guardian`; nhân viên có thể sửa số tiền nhỏ hơn để thu một phần.
 3. Sinh một `Idempotency-Key` (UUID) **khi mở form**, giữ nguyên key khi bấm lại hoặc thử lại.
 4. `POST /invoices/{id}/payments` → nhận `receipt_no` và `invoice` mới → cập nhật dòng hóa đơn tại chỗ, không cần tải lại.
 5. Nút "In biên nhận" (PDF) và "Gửi ảnh" (PNG) gọi `GET /payments/{id}/receipt`.
@@ -392,7 +447,7 @@ FE kiểm tra **có trường hay không** (`'fee' in data`) để ẩn cột / 
 
 **Hủy phiếu thu nhầm (Admin):** `POST /payments/{id}/void` với lý do → dùng `invoice` trong response để cập nhật trạng thái hóa đơn.
 
-**Màn danh sách học phí:** `GET /invoices/summary` cho các tab / thẻ đếm, `GET /invoices?status=…` cho bảng; đổi bộ lọc `class_id` / `branch_id` thì gọi lại cả hai.
+**Màn danh sách học phí:** `GET /invoices/summary?period=2026-11` cho các thẻ và tab đếm, `GET /invoices?period=2026-11&status=…` cho bảng. Đổi bộ lọc tháng, lớp hoặc cơ sở thì gọi lại cả hai; `q` chỉ áp cho bảng.
 
 ## 8. Bảng mã lỗi mới
 
@@ -423,6 +478,9 @@ Mã đã có từ phase trước dùng lại ở đây: `STUDENT_NOT_FOUND`, `CL
 | `note`                                              | Tối đa 500 ký tự, có thể `null`                                         |
 | `status` (lọc)                                      | `unpaid`, `partial`, `overdue`, `paid`, `cancelled`                     |
 | `fee_status` (lọc)                                  | `owing`, `overdue`, `paid`                                              |
+| `period` (lọc)                                      | `YYYY-MM`                                                               |
+| `q` (lọc)                                           | Tối đa 100 ký tự                                                        |
+| `payer_name`                                        | Tối đa 100 ký tự, có thể `null`                                         |
 | `format` (biên nhận)                                | `pdf` \| `png`                                                          |
 
 ## 10. Trước ngày bật (vận hành, không phải việc của FE)
@@ -437,7 +495,7 @@ FE hiển thị hóa đơn `opening_balance` như hóa đơn thường. Gợi ý
 
 ## 11. Chưa có ở phase 3
 
-- Tìm hóa đơn theo tên học viên ngay trên `GET /invoices`: hiện tìm học viên qua `GET /students?q=` rồi xem `GET /students/{id}/invoices`.
+- Dòng "Bằng chữ" (số tiền viết bằng chữ) và số điện thoại trung tâm trên biên nhận.
 - Hoàn tiền, giảm trừ, học bổng theo phần trăm: chưa có, hiện xử lý bằng hủy rồi tạo hóa đơn thủ công.
 - Doanh thu, báo cáo thu theo kỳ: phase 4.
 - Nhắc phụ huynh đóng học phí: phase 5.

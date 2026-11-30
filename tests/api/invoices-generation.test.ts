@@ -249,7 +249,7 @@ describe('opening balance import [ĐC-7]', () => {
     const profile = await api()
       .get(`/api/v1/students/${a.student.id}`)
       .set(bearer((await createUser()).token));
-    expect(profile.body.data.fee).toEqual({ status: 'owing', outstanding: 1_200_000 });
+    expect(profile.body.data.fee).toMatchObject({ status: 'owing', outstanding: 1_200_000 });
 
     // a second import is refused
     await expect(

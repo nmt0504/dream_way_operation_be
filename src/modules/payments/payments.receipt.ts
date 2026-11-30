@@ -126,6 +126,7 @@ function drawReceipt(p: Painter, r: ReceiptData) {
     ['Kỳ học phí', `${fmtDate(r.invoice.periodStart)} – ${fmtDate(r.invoice.periodEnd)}`],
     ['Hình thức', r.payment.method === 'cash' ? 'Tiền mặt' : 'Chuyển khoản'],
   ];
+  if (r.payment.payerName) rows.splice(4, 0, ['Người nộp', r.payment.payerName]);
   if (r.payment.note) rows.push(['Ghi chú', r.payment.note]);
   for (const [label, value] of rows) {
     p.text(`${label}:`, x, y, { size: 11, color: '#555555' });
@@ -164,6 +165,9 @@ function drawReceipt(p: Painter, r: ReceiptData) {
     width: half,
   });
   y += 70;
+  if (r.payment.payerName) {
+    p.text(r.payment.payerName, x, y, { size: 11, align: 'center', width: half });
+  }
   if (r.collector) {
     p.text(r.collector, x + half, y, { size: 11, align: 'center', width: half });
   }

@@ -84,6 +84,7 @@ export async function recordPayment(
         amount: body.amount,
         method: body.method,
         paidOn,
+        payerName: body.payer_name || null,
         note: body.note ?? null,
         collectedBy: user.id,
         receiptNo: sql`'PT-' || ${yymm} || '-' || lpad(core.next_code_no('receipt', ${yymm})::text, 4, '0')`,

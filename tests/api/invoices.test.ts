@@ -473,7 +473,11 @@ describe('GET /students/{id}/invoices', () => {
       .set(bearer(ctx.staff.token));
     expect(res.status).toBe(200);
     expect(res.body.data.map((i: { id: string }) => i.id)).toEqual([newer.id, older.id]);
-    expect(res.body.fee).toEqual({ status: 'overdue', outstanding: 6_400_000 });
+    expect(res.body.fee).toMatchObject({
+      status: 'overdue',
+      outstanding: 6_400_000,
+      paid_total: 0,
+    });
 
     const teacher = await api()
       .get(`/api/v1/students/${ctx.student.id}/invoices`)

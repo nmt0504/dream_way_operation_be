@@ -1,0 +1,1 @@
+ALTER TABLE "core"."payments" ADD COLUMN "payer_name" text;

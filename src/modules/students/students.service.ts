@@ -9,7 +9,6 @@ import {
   guardians,
   studentGuardians,
   students,
-  vStudentFeeStatus,
 } from '../../db/schema';
 import { type Tx, withActor } from '../../db/tx';
 import { AppError, notFoundError } from '../../lib/app-error';
@@ -19,6 +18,7 @@ import { type Pagination, offsetOf, paged } from '../../lib/pagination';
 import { seesSensitiveData } from '../../lib/permissions';
 import { buildSearchText, likeEscape, normalizeSearch } from '../../lib/search-text';
 import type { AuthUser } from '../../middlewares/authenticate';
+import { studentFee } from '../invoices/student-fee';
 import type {
   GuardianInput,
   createStudentBody,
@@ -203,16 +203,11 @@ async function loadStudentDetail(id: string, sensitive: boolean) {
     .orderBy(desc(enrollments.startDate));
 
   // phase 3: fee status, hidden from teachers
-  const [fee] = sensitive
-    ? await db
-        .select({ status: vStudentFeeStatus.feeStatus, outstanding: vStudentFeeStatus.outstanding })
-        .from(vStudentFeeStatus)
-        .where(eq(vStudentFeeStatus.studentId, id))
-    : [];
+  const fee = sensitive ? await studentFee(id) : undefined;
 
   return {
     ...studentDto(row.student, sensitive),
-    ...(sensitive && { fee: fee ?? { status: 'paid' as const, outstanding: 0 } }),
+    ...(fee && { fee }),
     branch: { id: row.student.branchId, name: row.branchName },
     guardians: await guardiansOf(db, id, sensitive),
     enrollments: studentEnrollments.map((e) => ({

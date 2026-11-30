@@ -18,11 +18,18 @@ const statusList = z
 export const invoiceFiltersQuery = z.object({
   branch_id: z.uuid().optional(),
   class_id: z.uuid().optional(),
+  // fee period YYYY-MM: invoices whose period starts in that month
+  period: z
+    .string()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Kỳ phải theo dạng YYYY-MM')
+    .optional(),
 });
 
 export const listInvoicesQuery = paginationQuery.extend({
   ...invoiceFiltersQuery.shape,
   status: statusList.optional(),
+  // student name / code (no diacritics needed) or invoice code
+  q: z.string().trim().max(100).optional(),
 });
 
 export const createInvoiceBody = z.object({
@@ -48,6 +55,8 @@ export const recordPaymentBody = z.object({
   method: z.enum(['cash', 'transfer']),
   // defaults to today; cannot be in the future
   paid_on: dateSchema.optional(),
+  // printed on the receipt, e.g. "Trần Thị Mai (Mẹ)"
+  payer_name: z.string().trim().max(100).nullable().optional(),
   note: note.optional(),
 });
 

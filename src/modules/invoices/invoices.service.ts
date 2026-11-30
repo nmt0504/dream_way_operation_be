@@ -7,17 +7,19 @@ import {
   type Invoice,
   classes,
   enrollments,
+  guardians,
   invoices,
   payments,
+  studentGuardians,
   students,
   users,
-  vStudentFeeStatus,
 } from '../../db/schema';
 import { type Tx, withActor } from '../../db/tx';
 import { AppError, notFoundError } from '../../lib/app-error';
 import { branchScope, visibleClasses } from '../../lib/branch-scope';
 import { formatVND } from '../../lib/money';
 import { type Pagination, offsetOf, paged } from '../../lib/pagination';
+import { likeEscape, normalizeSearch } from '../../lib/search-text';
 import type { AuthUser } from '../../middlewares/authenticate';
 import { getVisibleClass } from '../classes/classes.service';
 import { assertStudentVisible } from '../students/students.service';
@@ -29,6 +31,7 @@ import {
   type listInvoicesQuery,
   type updateInvoiceBody,
 } from './invoices.schemas';
+import { studentFee } from './student-fee';
 
 type Db = Tx | typeof db;
 
@@ -111,6 +114,7 @@ export const paymentDto = (
   invoice_id: p.invoiceId,
   receipt_no: p.receiptNo,
   amount: p.amount,
+  payer_name: p.payerName,
   method: p.method,
   paid_on: p.paidOn,
   note: p.note,
@@ -145,6 +149,10 @@ function filterWhere(user: AuthUser, f: z.infer<typeof invoiceFiltersQuery>) {
     visibleClasses(user),
     f.branch_id ? eq(classes.branchId, f.branch_id) : undefined,
     f.class_id ? eq(invoices.classId, f.class_id) : undefined,
+    f.period
+      ? sql`${invoices.periodStart} >= ${`${f.period}-01`}::date
+          and ${invoices.periodStart} < ${`${f.period}-01`}::date + interval '1 month'`
+      : undefined,
   );
 }
 
@@ -153,9 +161,14 @@ export async function listInvoices(
   query: Omit<z.infer<typeof listInvoicesQuery>, 'page' | 'page_size'>,
   p: Pagination,
 ) {
+  const words = query.q ? normalizeSearch(query.q).split(' ').filter(Boolean) : [];
   const where = and(
     filterWhere(user, query),
     query.status ? inArray(invoices.status, query.status) : undefined,
+    ...words.map((w) => {
+      const pattern = `%${likeEscape(w)}%`;
+      return sql`(${students.searchText} like ${pattern} or lower(${invoices.code}) like ${pattern})`;
+    }),
   );
   const [rows, [total]] = await Promise.all([
     selectInvoices(db)
@@ -166,17 +179,27 @@ export async function listInvoices(
     db
       .select({ value: count() })
       .from(invoices)
+      .innerJoin(students, eq(students.id, invoices.studentId))
       .innerJoin(classes, eq(classes.id, invoices.classId))
       .where(where),
   ]);
   return paged(rows.map(invoiceDto), total?.value ?? 0, p);
 }
 
-// Count and amounts per status; every status is present, with zeros when empty
+/**
+ * Count and amounts per status (every status present, zeros when empty), plus totals over the
+ * invoices that are not cancelled and the number of students who still owe.
+ */
 export async function summarizeInvoices(
   user: AuthUser,
   query: z.infer<typeof invoiceFiltersQuery>,
 ) {
+  const where = filterWhere(user, query);
+  const [owing] = await db
+    .select({ value: sql<number>`count(distinct ${invoices.studentId})::int` })
+    .from(invoices)
+    .innerJoin(classes, eq(classes.id, invoices.classId))
+    .where(and(where, inArray(invoices.status, ['unpaid', 'partial', 'overdue'])));
   const rows = await db
     .select({
       status: invoices.status,
@@ -186,10 +209,10 @@ export async function summarizeInvoices(
     })
     .from(invoices)
     .innerJoin(classes, eq(classes.id, invoices.classId))
-    .where(filterWhere(user, query))
+    .where(where)
     .groupBy(invoices.status);
 
-  return INVOICE_STATUSES.map((status) => {
+  const data = INVOICE_STATUSES.map((status) => {
     const r = rows.find((x) => x.status === status);
     const total = r?.total_amount ?? 0;
     const paid = r?.paid_amount ?? 0;
@@ -201,12 +224,45 @@ export async function summarizeInvoices(
       balance: status === 'cancelled' ? 0 : total - paid,
     };
   });
+  const live = data.filter((d) => d.status !== 'cancelled');
+  const owingRows = live.filter((d) => d.status !== 'paid');
+  const add = (xs: typeof data, k: 'count' | 'total_amount' | 'paid_amount' | 'balance') =>
+    xs.reduce((acc, x) => acc + x[k], 0);
+  return {
+    data,
+    totals: {
+      count: add(live, 'count'),
+      total_amount: add(live, 'total_amount'),
+      paid_amount: add(live, 'paid_amount'),
+      balance: add(live, 'balance'),
+      owing_count: add(owingRows, 'count'),
+      owing_students: owing?.value ?? 0,
+    },
+  };
+}
+
+// Primary guardian (else the first linked one), shown on the invoice detail panel
+async function guardianOf(studentId: string) {
+  const [g] = await db
+    .select({
+      id: guardians.id,
+      full_name: guardians.fullName,
+      phone: guardians.phone,
+      relation: studentGuardians.relation,
+    })
+    .from(studentGuardians)
+    .innerJoin(guardians, eq(guardians.id, studentGuardians.guardianId))
+    .where(eq(studentGuardians.studentId, studentId))
+    .orderBy(desc(studentGuardians.isPrimary), asc(guardians.fullName))
+    .limit(1);
+  return g ?? null;
 }
 
 export async function getInvoice(user: AuthUser, id: string) {
   const row = await getVisibleInvoice(user, id);
   return {
     ...invoiceDto(row),
+    guardian: await guardianOf(row.invoice.studentId),
     payments: await listPayments(db, eq(payments.invoiceId, id)),
   };
 }
@@ -291,19 +347,13 @@ export async function cancelInvoice(user: AuthUser, id: string, reason: string) 
 
 export async function listStudentInvoices(user: AuthUser, studentId: string) {
   await assertStudentVisible(user, studentId);
-  const [rows, [fee]] = await Promise.all([
+  const [rows, fee] = await Promise.all([
     selectInvoices(db)
       .where(eq(invoices.studentId, studentId))
       .orderBy(desc(invoices.periodStart), desc(invoices.code)),
-    db
-      .select({ status: vStudentFeeStatus.feeStatus, outstanding: vStudentFeeStatus.outstanding })
-      .from(vStudentFeeStatus)
-      .where(eq(vStudentFeeStatus.studentId, studentId)),
+    studentFee(studentId),
   ]);
-  return {
-    data: rows.map(invoiceDto),
-    fee: fee ?? { status: 'paid' as const, outstanding: 0 },
-  };
+  return { data: rows.map(invoiceDto), fee };
 }
 
 export async function runGeneration() {
