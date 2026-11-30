@@ -23,6 +23,10 @@ export const PERMISSIONS = [
   'students.read',
   // students, guardians, enrollments, import
   'students.manage',
+  // teachers see sessions of their classes and sessions they teach as a substitute (GV**)
+  'sessions.read',
+  'sessions.manage',
+  'attendance.take',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -37,8 +41,18 @@ export const ROLE_PERMISSIONS: Record<OperationRole, readonly Permission[]> = {
     'classes.manage',
     'students.read',
     'students.manage',
+    'sessions.read',
+    'sessions.manage',
+    'attendance.take',
   ],
-  teacher: ['branches.read', 'rooms.read', 'classes.read', 'students.read'],
+  teacher: [
+    'branches.read',
+    'rooms.read',
+    'classes.read',
+    'students.read',
+    'sessions.read',
+    'attendance.take',
+  ],
 };
 
 export const ROLE_NAMES: Record<OperationRole, string> = {

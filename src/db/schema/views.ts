@@ -31,6 +31,8 @@ export const vSessions = core
     attendanceTakenBy: uuid('attendance_taken_by'),
     payrollPeriodId: uuid('payroll_period_id'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    isManual: boolean('is_manual').notNull(),
+    occurrenceDate: date('occurrence_date'),
     endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
     localDate: date('local_date').notNull(),
     displayStatus: text('display_status')

@@ -29,7 +29,7 @@ export const create: RequestHandler = async (req, res) => {
 export const update: RequestHandler = async (req, res) => {
   const { id } = parse(idParams, req.params);
   const body = parse(updateClassBody, req.body);
-  res.json({ data: await classesService.updateClass(currentUser(req), id, body) });
+  res.json(await classesService.updateClass(currentUser(req), id, body));
 };
 
 export const setTeachers: RequestHandler = async (req, res) => {

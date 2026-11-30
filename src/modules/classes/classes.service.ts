@@ -18,6 +18,11 @@ import { type Pagination, offsetOf, paged } from '../../lib/pagination';
 import { seesSensitiveData } from '../../lib/permissions';
 import type { AuthUser } from '../../middlewares/authenticate';
 import { toScheduleValues } from '../schedules/schedules.schemas';
+import {
+  type Warning,
+  generateSessions,
+  removeFutureGenerated,
+} from '../sessions/sessions.generator';
 import { refreshSearchText, studentDto } from '../students/students.service';
 import { assertActiveTeachers } from '../teachers/teachers.service';
 import type { createClassBody, listClassesQuery, updateClassBody } from './classes.schemas';
@@ -154,6 +159,7 @@ export async function createClass(user: AuthUser, body: z.infer<typeof createCla
         .insert(classSchedules)
         .values(body.schedules.map((s) => toScheduleValues(created.id, s, validFrom)));
     }
+    await generateSessions(tx, { classIds: [created.id] });
     return loadClass(tx, created.id, true);
   });
 }
@@ -194,7 +200,14 @@ export async function updateClass(
         enrolled.map((e) => e.id),
       );
     }
-    return loadClass(tx, id, true);
+    // closing removes future generated sessions; reopening generates them again
+    let warnings: Warning[] = [];
+    if (body.status === 'closed' && current.status === 'open') {
+      warnings = await removeFutureGenerated(tx, { classId: id });
+    } else if (body.status === 'open' && current.status === 'closed') {
+      await generateSessions(tx, { classIds: [id] });
+    }
+    return { data: await loadClass(tx, id, true), warnings };
   });
 }
 

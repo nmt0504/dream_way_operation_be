@@ -219,7 +219,7 @@ Quyền: `classes.manage`. Tạo lớp, giáo viên phụ trách và lịch cố
 - Mặc định: `fee_cycle = "month"`, `due_day = 10`, `color = "#2563EB"`, `teacher_ids = []`, `schedules = []`.
 - `schedules[]`: xem đối tượng `Schedule` ở mục 5.3. `valid_from` của từng ca mặc định là `starts_on`, không có thì là hôm nay.
 
-`201`: `{ data: Class }`. Lấy lịch cố định bằng `GET /classes/{id}/schedules`.
+`201`: `{ data: Class }`. Lấy lịch cố định bằng `GET /classes/{id}/schedules`. Từ phase 2, buổi học 4 tuần tới được sinh ngay từ lịch cố định (xem [phase-2-buoi-hoc-diem-danh.md](./phase-2-buoi-hoc-diem-danh.md)).
 
 | Lỗi                                                                                     | Khi nào                                        |
 | --------------------------------------------------------------------------------------- | ---------------------------------------------- |
@@ -234,10 +234,10 @@ Quyền: `classes.manage`. Tạo lớp, giáo viên phụ trách và lịch cố
 
 Quyền: `classes.manage`. Gửi các trường cần đổi: các trường của `POST` (trừ `teacher_ids`, `schedules`) cùng `status`. Gửi `ends_on: null` để xóa ngày kết thúc.
 
-- Đóng lớp: `{ "status": "closed" }`.
+- Đóng lớp: `{ "status": "closed" }`. Từ phase 2: các buổi học tương lai chưa điểm danh, chưa sửa tay bị xóa; buổi đã sửa tay được giữ và liệt kê trong `warnings[]`. Mở lại lớp thì buổi học được sinh lại.
 - Đổi cơ sở (`branch_id`): nhân viên phải được gán cả cơ sở mới (`403 BRANCH_NOT_ASSIGNED`).
 
-`200`: `{ data: Class }`.
+`200`: `{ data: Class, warnings: Warning[] }` (từ phase 2; `warnings` rỗng khi không có gì cần báo).
 
 | Lỗi                                                | Khi nào                                                                                             |
 | -------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
@@ -322,22 +322,29 @@ Ca đang hiệu lực là ca có `valid_from <= hôm nay` và (`valid_to` là `n
 
 Quyền: `classes.manage`. Body là đối tượng `Schedule` (không có `id`, `class_id`). `valid_from` mặc định là hôm nay.
 
-`201`: `{ data: Schedule }`. Lỗi: `SCHEDULE_TEACHER_NOT_IN_CLASS`, `ROOM_NOT_IN_BRANCH`, `ROOM_NOT_FOUND`, `TEACHER_INACTIVE`, `404 CLASS_NOT_FOUND`.
+`201`: `{ data: Schedule }`. Từ phase 2, buổi học 4 tuần tới của ca được sinh ngay. Lỗi: `SCHEDULE_TEACHER_NOT_IN_CLASS`, `ROOM_NOT_IN_BRANCH`, `ROOM_NOT_FOUND`, `TEACHER_INACTIVE`, `404 CLASS_NOT_FOUND`.
 
 #### `PATCH /schedules/{id}`
 
 Quyền: `classes.manage`. Gửi các trường cần đổi. Lỗi giống `POST`, thêm `404 SCHEDULE_NOT_FOUND`.
 
-> Từ phase 2: sửa ca sẽ sinh lại các buổi học tương lai chưa điểm danh, chưa sửa tay.
+`200`: `{ data: Schedule, warnings: Warning[] }` (từ phase 2). Các buổi học tương lai chưa điểm danh, chưa sửa tay được sinh lại theo ca mới. Buổi đã sửa tay hoặc đã điểm danh giữ nguyên, mỗi buổi một phần tử trong `warnings[]`:
+
+```json
+{
+  "code": "SESSION_KEPT",
+  "message": "Buổi Toán 9A 18:00–19:30 03/12 đã sửa tay hoặc đã điểm danh nên giữ nguyên",
+  "session_id": "…"
+}
+```
 
 #### `DELETE /schedules/{id}`
 
-Quyền: `classes.manage`. **Kết thúc ca**, trả `204`:
+Quyền: `classes.manage`. **Kết thúc ca**, trả `200` với `{ "data": null, "warnings": Warning[] }` (từ phase 2; trước đó là `204`):
 
 - Ca đang chạy: `valid_to` = hôm nay, lịch sử giữ nguyên.
 - Ca chưa bắt đầu (`valid_from` sau hôm nay): bị xóa hẳn.
-
-> Từ phase 2: các buổi học tương lai chưa điểm danh của ca bị hủy theo.
+- Các buổi học sau hôm nay chưa điểm danh, chưa sửa tay bị xóa. Buổi đã sửa tay được giữ và liệt kê trong `warnings[]` (`SESSION_KEPT`).
 
 ### 5.4 Học viên
 
@@ -773,4 +780,4 @@ Như phase 0: `TEACHER_NOT_FOUND` trả `404` khi là id trên path (`/teachers/
 - Xóa giáo viên, lớp, học viên (chỉ có cho nghỉ / đóng lớp).
 - Sửa hoặc xóa đơn giá.
 - Lọc học viên theo tình trạng học phí (phase 3).
-- Buổi học, điểm danh (phase 2).
+- Buổi học, điểm danh: xem [phase-2-buoi-hoc-diem-danh.md](./phase-2-buoi-hoc-diem-danh.md).

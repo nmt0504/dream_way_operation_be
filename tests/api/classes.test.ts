@@ -313,11 +313,11 @@ describe('/schedules/:id', () => {
     expect(
       (await api().delete(`/api/v1/schedules/${running.body.data.id}`).set(bearer(admin.token)))
         .status,
-    ).toBe(204);
+    ).toBe(200);
     expect(
       (await api().delete(`/api/v1/schedules/${future.body.data.id}`).set(bearer(admin.token)))
         .status,
-    ).toBe(204);
+    ).toBe(200);
 
     const rows = await db.select().from(classSchedules).where(eq(classSchedules.classId, klass.id));
     expect(rows).toHaveLength(1);

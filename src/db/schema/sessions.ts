@@ -79,10 +79,15 @@ export const sessions = core.table(
     // set on payroll approval → locks attendance
     payrollPeriodId: uuid('payroll_period_id').references(() => payrollPeriods.id),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    // added / edited by hand: the generator never regenerates or removes it [ĐC-1]
+    isManual: boolean('is_manual').notNull().default(false),
+    // local date of the schedule occurrence this session was generated for (null for one-off sessions);
+    // stays put when the session is moved or cancelled, so that date is never generated again
+    occurrenceDate: date('occurrence_date'),
   },
   (t) => [
     // re-running the session generator job never creates duplicates
-    unique('sessions_schedule_id_starts_at_key').on(t.scheduleId, t.startsAt),
+    unique('sessions_schedule_occurrence_key').on(t.scheduleId, t.occurrenceDate),
     check('sessions_duration_min_chk', sql`${t.durationMin} > 0`),
     check(
       'sessions_cancel_reason_chk',

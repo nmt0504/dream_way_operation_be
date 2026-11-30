@@ -21,11 +21,11 @@ export const createForClass: RequestHandler = async (req, res) => {
 export const update: RequestHandler = async (req, res) => {
   const { id } = parse(idParams, req.params);
   const body = parse(updateScheduleBody, req.body);
-  res.json({ data: await schedulesService.updateSchedule(currentUser(req), id, body) });
+  res.json(await schedulesService.updateSchedule(currentUser(req), id, body));
 };
 
 export const end: RequestHandler = async (req, res) => {
   const { id } = parse(idParams, req.params);
-  await schedulesService.endSchedule(currentUser(req), id);
-  res.status(204).end();
+  const warnings = await schedulesService.endSchedule(currentUser(req), id);
+  res.json({ data: null, warnings });
 };

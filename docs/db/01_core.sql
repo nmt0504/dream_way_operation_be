@@ -242,7 +242,11 @@ CREATE TABLE core.sessions (
   attendance_taken_by  uuid REFERENCES core.users(id),
   payroll_period_id    uuid REFERENCES core.payroll_periods(id),   -- set khi duyệt lương → khóa điểm danh
   created_at           timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (schedule_id, starts_at),                                 -- job sinh buổi chạy lại không bị trùng
+  is_manual            boolean NOT NULL DEFAULT false,             -- thêm / sửa tay: job không sinh lại, không xóa (ĐC-1)
+  -- ngày (giờ VN) của lần lặp lịch cố định mà buổi được sinh ra; null với buổi bù / buổi lẻ.
+  -- Giữ nguyên khi buổi bị dời giờ / dời ngày / hủy, để job không sinh lại ngày đó.
+  occurrence_date      date,
+  CONSTRAINT sessions_schedule_occurrence_key UNIQUE (schedule_id, occurrence_date),  -- job sinh buổi chạy lại không bị trùng
   CHECK (status = 'scheduled' OR cancel_reason IS NOT NULL)
 );
 CREATE INDEX sessions_class_time_idx   ON core.sessions (class_id, starts_at);

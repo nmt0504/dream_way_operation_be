@@ -8,11 +8,15 @@ import {
   branches,
   classTeachers,
   classes,
+  enrollments,
   rooms,
+  sessions,
+  students,
   teachers,
   userBranches,
   users,
 } from '../../src/db/schema';
+import { todayVN } from '../../src/lib/dates';
 import { hashPassword } from '../../src/lib/password';
 import { signAccessToken } from '../../src/lib/tokens';
 import { IMPORT_COLUMNS } from '../../src/modules/students/students.import';
@@ -114,4 +118,49 @@ export async function importFile(rows: (string | number | Date | null)[][], head
   sheet.addRow(headers ?? IMPORT_COLUMNS.map((c) => c.header));
   for (const r of rows) sheet.addRow(r);
   return Buffer.from(await workbook.xlsx.writeBuffer());
+}
+
+// Local (Asia/Ho_Chi_Minh) date `offset` days from today, and its ISO weekday (1 = Monday)
+export function vnDate(offset = 0) {
+  const d = new Date(`${todayVN()}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + offset);
+  return d.toISOString().slice(0, 10);
+}
+export const isoWeekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay() || 7;
+
+// One-off session inserted directly (bypasses the API rules)
+export async function createSession(
+  classId: string,
+  teacherId: string,
+  startsAt: Date,
+  extra: Partial<typeof sessions.$inferInsert> = {},
+) {
+  const [session] = await db
+    .insert(sessions)
+    .values({ classId, teacherId, startsAt, durationMin: 90, kind: 'extra', ...extra })
+    .returning();
+  if (!session) throw new Error('session not created');
+  return session;
+}
+
+// Student managed by `branchId`, enrolled in `classId` since 2026-01-01
+export async function createEnrolledStudent(
+  branchId: string,
+  classId: string,
+  fullName: string,
+  status: 'active' | 'paused' | 'ended' = 'active',
+) {
+  const [student] = await db
+    .insert(students)
+    .values({
+      branchId,
+      fullName,
+      code: sql`'HV-' || lpad(core.next_code_no('student')::text, 4, '0')`,
+    })
+    .returning();
+  const [enrollment] = await db
+    .insert(enrollments)
+    .values({ studentId: student!.id, classId, startDate: '2026-01-01', status })
+    .returning();
+  return { student: student!, enrollment: enrollment! };
 }

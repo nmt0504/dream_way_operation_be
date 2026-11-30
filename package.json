@@ -15,6 +15,7 @@
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
     "admin:create": "tsx --env-file-if-exists=.env scripts/create-admin.ts",
+    "job:generate-sessions": "tsx --env-file-if-exists=.env src/jobs/generate-sessions.cli.ts",
     "import-template:generate": "tsx --env-file-if-exists=.env scripts/generate-import-template.ts",
     "test": "vitest run",
     "test:watch": "vitest"

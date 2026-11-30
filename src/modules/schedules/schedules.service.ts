@@ -2,12 +2,14 @@ import { and, asc, eq, getTableColumns } from 'drizzle-orm';
 import type { z } from 'zod';
 
 import { db } from '../../db';
-import { classSchedules, classes } from '../../db/schema';
+import { classSchedules, classes, sessions } from '../../db/schema';
+import { withActor } from '../../db/tx';
 import { notFoundError } from '../../lib/app-error';
 import { visibleClasses } from '../../lib/branch-scope';
 import { todayVN } from '../../lib/dates';
 import type { AuthUser } from '../../middlewares/authenticate';
 import { getVisibleClass } from '../classes/classes.service';
+import { generateSessions, removeFutureGenerated } from '../sessions/sessions.generator';
 import { assertActiveTeachers } from '../teachers/teachers.service';
 import { type ScheduleInput, toScheduleValues, type updateScheduleBody } from './schedules.schemas';
 
@@ -49,15 +51,21 @@ export async function listSchedules(user: AuthUser, classId: string) {
 export async function createSchedule(user: AuthUser, classId: string, body: ScheduleInput) {
   await getVisibleClass(user, classId);
   await assertActiveTeachers(db, [body.teacher_id], 'teacher_id');
-  const [row] = await db
-    .insert(classSchedules)
-    .values(toScheduleValues(classId, body, todayVN()))
-    .returning();
-  if (!row) throw new Error('insert returned no row');
-  return scheduleDto(row);
+  return withActor(user.id, async (tx) => {
+    const [row] = await tx
+      .insert(classSchedules)
+      .values(toScheduleValues(classId, body, todayVN()))
+      .returning();
+    if (!row) throw new Error('insert returned no row');
+    await generateSessions(tx, { scheduleIds: [row.id] });
+    return scheduleDto(row);
+  });
 }
 
-// Phase 2 [ĐC-1]: also regenerate future sessions that are not attended / not edited by hand
+/**
+ * [ĐC-1] Future generated sessions follow the new schedule; sessions edited by hand or already
+ * attended are kept and returned as warnings.
+ */
 export async function updateSchedule(
   user: AuthUser,
   id: string,
@@ -65,32 +73,42 @@ export async function updateSchedule(
 ) {
   await getVisibleSchedule(user, id);
   if (body.teacher_id) await assertActiveTeachers(db, [body.teacher_id], 'teacher_id');
-  const [row] = await db
-    .update(classSchedules)
-    .set({
-      weekday: body.weekday,
-      startTime: body.start_time,
-      durationMin: body.duration_min,
-      roomId: body.room_id,
-      teacherId: body.teacher_id,
-      validFrom: body.valid_from,
-      validTo: body.valid_to,
-    })
-    .where(eq(classSchedules.id, id))
-    .returning();
-  return scheduleDto(row!);
+  return withActor(user.id, async (tx) => {
+    const [row] = await tx
+      .update(classSchedules)
+      .set({
+        weekday: body.weekday,
+        startTime: body.start_time,
+        durationMin: body.duration_min,
+        roomId: body.room_id,
+        teacherId: body.teacher_id,
+        validFrom: body.valid_from,
+        validTo: body.valid_to,
+      })
+      .where(eq(classSchedules.id, id))
+      .returning();
+    const warnings = await removeFutureGenerated(tx, { scheduleIds: [id] });
+    await generateSessions(tx, { scheduleIds: [id] });
+    return { data: scheduleDto(row!), warnings };
+  });
 }
 
 /**
- * Ends the schedule today. A schedule that has not started yet is deleted.
- * Phase 2 [ĐC-1]: also cancel its future sessions that are not attended.
+ * Ends the schedule today and removes its future generated sessions [ĐC-1]. A schedule that has
+ * not started yet is deleted; sessions kept by hand are detached from it.
  */
 export async function endSchedule(user: AuthUser, id: string) {
   const schedule = await getVisibleSchedule(user, id);
   const today = todayVN();
-  if (schedule.validFrom > today) {
-    await db.delete(classSchedules).where(eq(classSchedules.id, id));
-  } else if (!schedule.validTo || schedule.validTo > today) {
-    await db.update(classSchedules).set({ validTo: today }).where(eq(classSchedules.id, id));
-  }
+  return withActor(user.id, async (tx) => {
+    if (schedule.validFrom > today) {
+      const warnings = await removeFutureGenerated(tx, { scheduleIds: [id] });
+      await tx.update(sessions).set({ scheduleId: null }).where(eq(sessions.scheduleId, id));
+      await tx.delete(classSchedules).where(eq(classSchedules.id, id));
+      return warnings;
+    }
+    if (schedule.validTo && schedule.validTo <= today) return [];
+    await tx.update(classSchedules).set({ validTo: today }).where(eq(classSchedules.id, id));
+    return removeFutureGenerated(tx, { scheduleIds: [id], afterDate: today });
+  });
 }
