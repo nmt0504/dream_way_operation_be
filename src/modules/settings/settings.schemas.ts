@@ -7,6 +7,7 @@ export const updateSettingsBody = z
     logo_url: z.url().max(2048).nullable().optional(),
     address: z.string().trim().max(500).nullable().optional(),
     revenue_target: z.number().int().min(0).nullable().optional(),
+    auto_invoice_on_enroll: z.boolean().optional(),
   })
   .refine(
     (b) => Object.values(b).some((v) => v !== undefined),

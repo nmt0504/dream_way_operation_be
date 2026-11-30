@@ -20,6 +20,8 @@ export type CenterSettings = {
   address?: string | null;
   reminder?: { channel: (typeof reminderChannel.enumValues)[number]; offset_min: number };
   revenue_target?: number | null;
+  // phase 3: POST /enrollments also creates the first invoice
+  auto_invoice_on_enroll?: boolean;
 };
 
 // Center-wide settings: always exactly one row (id = true), inserted by the core_functions migration

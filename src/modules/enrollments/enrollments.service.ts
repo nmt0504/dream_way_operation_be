@@ -2,13 +2,14 @@ import { and, eq, getTableColumns, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 
 import { db } from '../../db';
-import { classes, enrollments, students } from '../../db/schema';
+import { classes, enrollments, settings, students } from '../../db/schema';
 import { withActor } from '../../db/tx';
 import { AppError, notFoundError } from '../../lib/app-error';
 import { visibleClasses } from '../../lib/branch-scope';
 import { todayVN } from '../../lib/dates';
 import type { AuthUser } from '../../middlewares/authenticate';
 import { classNotFound } from '../classes/classes.service';
+import { createFirstInvoice } from '../invoices/invoices.generator';
 import {
   assertStudentVisible,
   insertStudent,
@@ -32,7 +33,8 @@ const enrollmentDto = (e: EnrollmentRow) => ({
 /**
  * Enrolls an existing student, or creates the student + guardians and enrolls them in one
  * transaction: any failure rolls back everything, including the HV code. [ĐC-5]
- * Phase 3: also creates the first invoice (behind a config flag).
+ * Phase 3: with settings.auto_invoice_on_enroll it also creates the first invoice in the same
+ * transaction (`invoice` is null otherwise, or when the class fee is 0).
  */
 export async function createEnrollment(user: AuthUser, body: z.infer<typeof createEnrollmentBody>) {
   const [cls] = await db
@@ -75,15 +77,33 @@ export async function createEnrollment(user: AuthUser, body: z.infer<typeof crea
       .returning();
     await refreshSearchText(tx, [studentId]);
 
+    const [config] = await tx.select({ settings: settings.settings }).from(settings);
+    const invoice = config?.settings.auto_invoice_on_enroll
+      ? await createFirstInvoice(tx, row!, cls, user.id)
+      : null;
+
     const [student] = await tx
       .select({ id: students.id, code: students.code, full_name: students.fullName })
       .from(students)
       .where(eq(students.id, studentId));
-    return { ...enrollmentDto(row!), student: student! };
+    return {
+      ...enrollmentDto(row!),
+      student: student!,
+      invoice: invoice && {
+        id: invoice.id,
+        code: invoice.code,
+        period_start: invoice.periodStart,
+        period_end: invoice.periodEnd,
+        due_date: invoice.dueDate,
+        total_amount: invoice.totalAmount,
+        status: invoice.status,
+      },
+    };
   });
 }
 
-// Phase 3: pausing / ending also stops future invoices
+// Pausing / ending stops future invoices (generate-invoices only bills active enrollments); the
+// current period's invoice is kept for staff to handle by hand.
 export async function updateEnrollment(
   user: AuthUser,
   id: string,

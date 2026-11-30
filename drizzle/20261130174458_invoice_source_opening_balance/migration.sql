@@ -1,0 +1,1 @@
+ALTER TYPE "core"."invoice_source" ADD VALUE 'opening_balance';

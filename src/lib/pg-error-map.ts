@@ -114,6 +114,24 @@ const byConstraint: Record<string, Mapped> = {
     message: 'Học viên đang có ghi danh còn hiệu lực trong lớp này',
     field: 'class_id',
   },
+  invoices_one_per_period: {
+    status: 409,
+    code: 'INVOICE_PERIOD_EXISTS',
+    message: 'Ghi danh này đã có hóa đơn cho kỳ này',
+    field: 'period_start',
+  },
+  invoices_period_chk: {
+    status: 422,
+    code: 'VALIDATION_ERROR',
+    message: 'Ngày kết thúc kỳ phải sau ngày bắt đầu kỳ',
+    field: 'period_end',
+  },
+  // race safety net: the service checks paid_amount before cancelling
+  invoices_cancel_requires_no_payment_chk: {
+    status: 409,
+    code: 'INVOICE_HAS_PAYMENTS',
+    message: 'Hóa đơn đã có tiền thu. Hủy các phiếu thu trước khi hủy hóa đơn.',
+  },
   // Named RAISEs in trigger functions (RAISE ... USING CONSTRAINT = '<name>')
   schedule_teacher_not_in_class: {
     status: 409,

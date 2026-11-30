@@ -54,7 +54,7 @@ const invalidTemplate = (message: string) =>
 const normalizeHeader = (v: string) => v.replace(/\*/g, '').trim().toLowerCase().normalize('NFC');
 const normalizeName = (v: string) => v.trim().toLowerCase().normalize('NFC');
 
-function cellText(value: ExcelJS.CellValue): string {
+export function cellText(value: ExcelJS.CellValue): string {
   if (value === null || value === undefined) return '';
   // date cells are UTC midnight of the date typed in Excel
   if (value instanceof Date) return value.toISOString().slice(0, 10);
@@ -79,7 +79,7 @@ function phoneText(value: ExcelJS.CellValue): string {
 }
 
 // Accepts dd/mm/yyyy, d/m/yyyy or yyyy-mm-dd; returns yyyy-mm-dd or undefined when invalid
-function parseDate(text: string): string | undefined {
+export function parseDate(text: string): string | undefined {
   let y: number, m: number, d: number;
   const vn = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text);
   const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);

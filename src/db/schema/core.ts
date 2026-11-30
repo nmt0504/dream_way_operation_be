@@ -34,5 +34,6 @@ export const invoiceStatus = core.enum('invoice_status', [
   'paid',
   'cancelled',
 ]);
-export const invoiceSource = core.enum('invoice_source', ['auto', 'manual']);
+// opening_balance: debt carried over from the paper ledger by the one-off migration script [ĐC-7]
+export const invoiceSource = core.enum('invoice_source', ['auto', 'manual', 'opening_balance']);
 export const paymentMethod = core.enum('payment_method', ['cash', 'transfer']);

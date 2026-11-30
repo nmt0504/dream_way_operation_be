@@ -22,6 +22,8 @@ COPY package.json ./
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY drizzle ./drizzle
+# fonts for the A5 payment receipt (PDF / PNG)
+COPY assets ./assets
 USER node
 EXPOSE 8080
 # Run migrations, then replace the shell with node so it receives SIGTERM directly

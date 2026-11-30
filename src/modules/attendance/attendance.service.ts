@@ -10,11 +10,13 @@ import {
   students,
   vEnrollmentAttendance,
   vSessions,
+  vStudentFeeStatus,
 } from '../../db/schema';
 import { type Tx, withActor } from '../../db/tx';
 import { AppError, notFoundError } from '../../lib/app-error';
 import { visibleClasses, visibleSessions } from '../../lib/branch-scope';
 import { type Pagination, offsetOf } from '../../lib/pagination';
+import { seesSensitiveData } from '../../lib/permissions';
 import type { AuthUser } from '../../middlewares/authenticate';
 import { getVisibleClass } from '../classes/classes.service';
 import { type SessionRow, getVisibleSession, sessionDto } from '../sessions/sessions.service';
@@ -134,8 +136,23 @@ async function contextOf(tx: Db, localDate: string, enrollmentIds: string[], stu
   };
 }
 
-async function buildAttendance(tx: Db, session: SessionRow) {
+// Teachers never get fee data, so feeStatus is only loaded for staff / admin (phase 3)
+async function buildAttendance(tx: Db, session: SessionRow, user: AuthUser) {
   const roster = await rosterOf(tx, session);
+  const sensitive = seesSensitiveData(user.role);
+  const fees =
+    sensitive && roster.length
+      ? await tx
+          .select({ studentId: vStudentFeeStatus.studentId, status: vStudentFeeStatus.feeStatus })
+          .from(vStudentFeeStatus)
+          .where(
+            inArray(
+              vStudentFeeStatus.studentId,
+              roster.map((r) => r.studentId),
+            ),
+          )
+      : [];
+  const feeStatus = new Map(fees.map((f) => [f.studentId, f.status]));
   const ctx = await contextOf(
     tx,
     session.localDate,
@@ -150,6 +167,7 @@ async function buildAttendance(tx: Db, session: SessionRow) {
       id: r.record?.id ?? null,
       enrollment_id: r.enrollmentId,
       student: { id: r.studentId, code: r.code, full_name: r.fullName },
+      ...(sensitive && { fee_status: feeStatus.get(r.studentId) ?? 'paid' }),
       status: r.record?.status ?? 'present',
       absence_excused: r.record?.absenceExcused ?? null,
       note: r.record?.note ?? null,
@@ -163,7 +181,7 @@ async function buildAttendance(tx: Db, session: SessionRow) {
 }
 
 export async function getAttendance(user: AuthUser, sessionId: string) {
-  return buildAttendance(db, await getVisibleSession(user, sessionId));
+  return buildAttendance(db, await getVisibleSession(user, sessionId), user);
 }
 
 /** Saves the whole class at once (idempotent with Idempotency-Key). Re-saving is an edit. */
@@ -245,7 +263,7 @@ export async function saveAttendance(
       })
       .where(eq(sessions.id, sessionId));
 
-    return buildAttendance(tx, await getVisibleSession(user, sessionId, tx));
+    return buildAttendance(tx, await getVisibleSession(user, sessionId, tx), user);
   });
 }
 

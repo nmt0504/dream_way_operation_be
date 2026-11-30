@@ -9,9 +9,10 @@ import {
   guardians,
   studentGuardians,
   students,
+  vStudentFeeStatus,
 } from '../../db/schema';
 import { type Tx, withActor } from '../../db/tx';
-import { notFoundError } from '../../lib/app-error';
+import { AppError, notFoundError } from '../../lib/app-error';
 import { branchScope, visibleStudents } from '../../lib/branch-scope';
 import { todayVN } from '../../lib/dates';
 import { type Pagination, offsetOf, paged } from '../../lib/pagination';
@@ -201,8 +202,17 @@ async function loadStudentDetail(id: string, sensitive: boolean) {
     .where(eq(enrollments.studentId, id))
     .orderBy(desc(enrollments.startDate));
 
+  // phase 3: fee status, hidden from teachers
+  const [fee] = sensitive
+    ? await db
+        .select({ status: vStudentFeeStatus.feeStatus, outstanding: vStudentFeeStatus.outstanding })
+        .from(vStudentFeeStatus)
+        .where(eq(vStudentFeeStatus.studentId, id))
+    : [];
+
   return {
     ...studentDto(row.student, sensitive),
+    ...(sensitive && { fee: fee ?? { status: 'paid' as const, outstanding: 0 } }),
     branch: { id: row.student.branchId, name: row.branchName },
     guardians: await guardiansOf(db, id, sensitive),
     enrollments: studentEnrollments.map((e) => ({
@@ -232,6 +242,9 @@ export async function listStudents(
   p: Pagination,
 ) {
   if (query.branch_id) branchScope(user, query.branch_id);
+  if (query.fee_status && !seesSensitiveData(user.role)) {
+    throw new AppError(403, 'FORBIDDEN', 'Bạn không được xem thông tin học phí', 'fee_status');
+  }
   const words = query.q ? normalizeSearch(query.q).split(' ').filter(Boolean) : [];
 
   const where = and(
@@ -242,6 +255,12 @@ export async function listStudents(
           and e.class_id = ${query.class_id} and e.status <> 'ended')`
       : undefined,
     query.status ? eq(students.status, query.status) : undefined,
+    query.fee_status
+      ? inArray(
+          sql`(select v.fee_status from core.v_student_fee_status v where v.student_id = ${students.id})`,
+          query.fee_status,
+        )
+      : undefined,
     ...words.map((w) => sql`${students.searchText} like ${`%${likeEscape(w)}%`}`),
   );
 

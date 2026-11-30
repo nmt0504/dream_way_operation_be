@@ -58,6 +58,12 @@ export const listStudentsQuery = paginationQuery.extend({
   branch_id: z.uuid().optional(),
   class_id: z.uuid().optional(),
   status: z.enum(['active', 'left']).optional(),
+  // phase 3, not for teachers; comma list, e.g. owing,overdue for the "Còn nợ học phí" chip
+  fee_status: z
+    .string()
+    .transform((v) => v.split(',').map((s) => s.trim()))
+    .pipe(z.array(z.enum(['owing', 'overdue', 'paid'])).min(1))
+    .optional(),
 });
 
 export const checkPhoneQuery = z.object({ phone: phoneSchema });

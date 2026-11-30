@@ -27,6 +27,12 @@ export const PERMISSIONS = [
   'sessions.read',
   'sessions.manage',
   'attendance.take',
+  // invoices list / detail / receipts
+  'invoices.read',
+  // create and edit invoices, collect payments
+  'invoices.manage',
+  // cancel invoices, void payments, run invoice generation (admin only)
+  'invoices.admin',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -44,6 +50,8 @@ export const ROLE_PERMISSIONS: Record<OperationRole, readonly Permission[]> = {
     'sessions.read',
     'sessions.manage',
     'attendance.take',
+    'invoices.read',
+    'invoices.manage',
   ],
   teacher: [
     'branches.read',

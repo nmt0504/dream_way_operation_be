@@ -12,6 +12,7 @@ const toDto = (s: SettingsRow) => ({
   logo_url: s.settings.logo_url ?? null,
   address: s.settings.address ?? null,
   revenue_target: s.settings.revenue_target ?? null,
+  auto_invoice_on_enroll: s.settings.auto_invoice_on_enroll ?? false,
   updated_at: s.updatedAt,
 });
 
