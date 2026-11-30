@@ -1,3 +1,6 @@
+import { type SQL, inArray, sql } from 'drizzle-orm';
+
+import { classes, students } from '../db/schema';
 import type { AuthUser } from '../middlewares/authenticate';
 import { AppError } from './app-error';
 
@@ -19,3 +22,17 @@ export function branchScope(user: AuthUser, branchId?: string): string[] | null 
   }
   return user.role === 'admin' ? null : user.branchIds;
 }
+
+// Classes the user may see: admin all, staff by assigned branch, teacher only the classes they teach.
+export function visibleClasses(user: AuthUser): SQL | undefined {
+  if (user.role === 'admin') return undefined;
+  if (user.role === 'teacher') {
+    return sql`exists (select 1 from core.class_teachers ct join core.teachers t on t.id = ct.teacher_id
+      where ct.class_id = ${classes.id} and t.user_id = ${user.id})`;
+  }
+  return user.branchIds.length ? inArray(classes.branchId, user.branchIds) : sql`false`;
+}
+
+// Students the user may see; the rule lives in core.can_see_student() so core and lms share it.
+export const visibleStudents = (user: AuthUser): SQL | undefined =>
+  user.role === 'admin' ? undefined : sql`core.can_see_student(${user.id}, ${students.id})`;

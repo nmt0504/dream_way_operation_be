@@ -30,7 +30,7 @@ describe('GET /me', () => {
       teacher_id: teacher!.id,
       branches: [{ id: q3.id, name: 'Cơ sở Q.3' }],
       classes: [{ id: klass!.id, name: 'Toán 9A', status: 'open' }],
-      permissions: ['branches.read', 'rooms.read'],
+      permissions: ['branches.read', 'rooms.read', 'classes.read', 'students.read'],
     });
   });
 

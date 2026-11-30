@@ -12,14 +12,33 @@ export const PERMISSIONS = [
   'branches.manage',
   'rooms.read',
   'rooms.manage',
+  'teachers.read',
+  'teachers.manage',
+  // teacher pay rates (admin only)
+  'teacher_rates.manage',
+  // teachers only see the classes they teach (GV*)
+  'classes.read',
+  'classes.manage',
+  // teachers only see students of their classes, without phone / fee data
+  'students.read',
+  // students, guardians, enrollments, import
+  'students.manage',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
 // Static map; later phases append their permission codes here.
 export const ROLE_PERMISSIONS: Record<OperationRole, readonly Permission[]> = {
   admin: PERMISSIONS,
-  staff: ['branches.read', 'rooms.read'],
-  teacher: ['branches.read', 'rooms.read'],
+  staff: [
+    'branches.read',
+    'rooms.read',
+    'teachers.read',
+    'classes.read',
+    'classes.manage',
+    'students.read',
+    'students.manage',
+  ],
+  teacher: ['branches.read', 'rooms.read', 'classes.read', 'students.read'],
 };
 
 export const ROLE_NAMES: Record<OperationRole, string> = {
@@ -30,3 +49,6 @@ export const ROLE_NAMES: Record<OperationRole, string> = {
 
 export const hasPermission = (role: OperationRole, permission: Permission) =>
   ROLE_PERMISSIONS[role].includes(permission);
+
+// Teachers never receive phone numbers or fee data (conventions: hide fields by role)
+export const seesSensitiveData = (role: OperationRole) => role !== 'teacher';

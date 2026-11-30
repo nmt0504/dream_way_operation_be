@@ -475,36 +475,37 @@ Quyền: `rooms.manage`. Body là `branch_id`, `name`, `capacity` (ít nhất m�
 `200`: `{ data: Room }`. Lỗi giống `POST`, thêm:
 
 - `404 ROOM_NOT_FOUND`.
-- `409 BUSINESS_RULE_VIOLATION`: chuyển phòng sang cơ sở khác trong khi lớp của cơ sở cũ vẫn đang dùng phòng. Lỗi này chỉ xảy ra từ phase 1, 2 trở đi.
+- `409 ROOM_BRANCH_IN_USE`, `field: "branch_id"`: chuyển phòng sang cơ sở khác trong khi lớp của cơ sở cũ vẫn có ca học dùng phòng này.
 
 > Chưa có API xóa phòng.
 
 ## 8. Bảng mã lỗi
 
-| HTTP | `code`                                                                    | Ý nghĩa                                        | FE xử lý chung                                             |
-| ---- | ------------------------------------------------------------------------- | ---------------------------------------------- | ---------------------------------------------------------- |
-| 400  | `VALIDATION_ERROR`                                                        | Dữ liệu sai dạng                               | Báo tại ô `field` nếu có, không thì toast                  |
-| 401  | `UNAUTHENTICATED`                                                         | Chưa đăng nhập, token sai, hoặc phiên hết hạn  | Refresh một lần, thất bại thì về đăng nhập                 |
-| 401  | `TOKEN_EXPIRED`                                                           | Access token hết hạn                           | Refresh rồi gọi lại                                        |
-| 401  | `INVALID_CREDENTIALS`                                                     | Sai tài khoản hoặc mật khẩu (chỉ ở login)      | Hiện `message`                                             |
-| 403  | `PASSWORD_CHANGE_REQUIRED`                                                | Phải đổi mật khẩu trước                        | Chuyển màn đổi mật khẩu                                    |
-| 403  | `ACCOUNT_INACTIVE`                                                        | Tài khoản bị Admin khóa                        | Xóa state, về đăng nhập, hiện `message`                    |
-| 403  | `ROLE_NOT_ALLOWED`                                                        | Phụ huynh hoặc học viên đăng nhập app vận hành | Hiện `message`                                             |
-| 403  | `FORBIDDEN`                                                               | Vai trò không có quyền                         | Toast. Nếu FE ẩn nút đúng theo `permissions` thì không gặp |
-| 403  | `BRANCH_NOT_ASSIGNED`                                                     | Cơ sở không được gán                           | Toast, reset bộ chọn cơ sở                                 |
-| 404  | `NOT_FOUND`                                                               | Sai đường dẫn API                              | Lỗi lập trình                                              |
-| 404  | `USER_NOT_FOUND`, `BRANCH_NOT_FOUND`, `ROOM_NOT_FOUND`                    | Bản ghi không tồn tại                          | Toast, quay về danh sách                                   |
-| 409  | `PHONE_TAKEN`, `USERNAME_TAKEN`, `TEACHER_HAS_ACCOUNT`, `ROOM_NAME_TAKEN` | Trùng dữ liệu                                  | Báo tại ô `field`                                          |
-| 409  | `BUSINESS_RULE_VIOLATION`                                                 | Vi phạm quy tắc nghiệp vụ trong DB             | Hiện `message`                                             |
-| 409  | `CONFLICT`                                                                | Trùng dữ liệu chưa có mã riêng                 | Hiện `message`                                             |
-| 409  | `IDEMPOTENCY_IN_PROGRESS`                                                 | Request cùng key đang chạy                     | Chờ rồi gửi lại                                            |
-| 413  | `PAYLOAD_TOO_LARGE`                                                       | Body quá lớn                                   | Toast                                                      |
-| 422  | `INVALID_PASSWORD`, `PASSWORD_UNCHANGED`                                  | Đổi mật khẩu không hợp lệ                      | Báo tại ô `field`                                          |
-| 422  | `TEACHER_NOT_FOUND`, `TEACHER_ROLE_REQUIRED`, `BRANCH_NOT_FOUND`          | Tham chiếu sai                                 | Báo tại ô `field`                                          |
-| 422  | `REFERENCE_NOT_FOUND`                                                     | Tham chiếu sai, chưa có mã riêng               | Hiện `message`                                             |
-| 422  | `IDEMPOTENCY_KEY_REUSED`                                                  | Dùng lại key cho body khác                     | Lỗi lập trình: sinh key mới cho mỗi lần submit             |
-| 423  | `ACCOUNT_LOCKED`                                                          | Khóa tạm 15 phút                               | Hiện `message` và `locked_until`                           |
-| 500  | `INTERNAL_ERROR`                                                          | Lỗi hệ thống                                   | Toast chung, cho phép thử lại                              |
+| HTTP | `code`                                                                    | Ý nghĩa                                         | FE xử lý chung                                             |
+| ---- | ------------------------------------------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------- |
+| 400  | `VALIDATION_ERROR`                                                        | Dữ liệu sai dạng                                | Báo tại ô `field` nếu có, không thì toast                  |
+| 401  | `UNAUTHENTICATED`                                                         | Chưa đăng nhập, token sai, hoặc phiên hết hạn   | Refresh một lần, thất bại thì về đăng nhập                 |
+| 401  | `TOKEN_EXPIRED`                                                           | Access token hết hạn                            | Refresh rồi gọi lại                                        |
+| 401  | `INVALID_CREDENTIALS`                                                     | Sai tài khoản hoặc mật khẩu (chỉ ở login)       | Hiện `message`                                             |
+| 403  | `PASSWORD_CHANGE_REQUIRED`                                                | Phải đổi mật khẩu trước                         | Chuyển màn đổi mật khẩu                                    |
+| 403  | `ACCOUNT_INACTIVE`                                                        | Tài khoản bị Admin khóa                         | Xóa state, về đăng nhập, hiện `message`                    |
+| 403  | `ROLE_NOT_ALLOWED`                                                        | Phụ huynh hoặc học viên đăng nhập app vận hành  | Hiện `message`                                             |
+| 403  | `FORBIDDEN`                                                               | Vai trò không có quyền                          | Toast. Nếu FE ẩn nút đúng theo `permissions` thì không gặp |
+| 403  | `BRANCH_NOT_ASSIGNED`                                                     | Cơ sở không được gán                            | Toast, reset bộ chọn cơ sở                                 |
+| 404  | `NOT_FOUND`                                                               | Sai đường dẫn API                               | Lỗi lập trình                                              |
+| 404  | `USER_NOT_FOUND`, `BRANCH_NOT_FOUND`, `ROOM_NOT_FOUND`                    | Bản ghi không tồn tại                           | Toast, quay về danh sách                                   |
+| 409  | `PHONE_TAKEN`, `USERNAME_TAKEN`, `TEACHER_HAS_ACCOUNT`, `ROOM_NAME_TAKEN` | Trùng dữ liệu                                   | Báo tại ô `field`                                          |
+| 409  | `ROOM_BRANCH_IN_USE`                                                      | Đổi cơ sở của phòng đang được lớp cơ sở cũ dùng | Báo tại ô `field`                                          |
+| 409  | `BUSINESS_RULE_VIOLATION`                                                 | Vi phạm quy tắc nghiệp vụ chưa có mã riêng      | Hiện `message`                                             |
+| 409  | `CONFLICT`                                                                | Trùng dữ liệu chưa có mã riêng                  | Hiện `message`                                             |
+| 409  | `IDEMPOTENCY_IN_PROGRESS`                                                 | Request cùng key đang chạy                      | Chờ rồi gửi lại                                            |
+| 413  | `PAYLOAD_TOO_LARGE`                                                       | Body quá lớn                                    | Toast                                                      |
+| 422  | `INVALID_PASSWORD`, `PASSWORD_UNCHANGED`                                  | Đổi mật khẩu không hợp lệ                       | Báo tại ô `field`                                          |
+| 422  | `TEACHER_NOT_FOUND`, `TEACHER_ROLE_REQUIRED`, `BRANCH_NOT_FOUND`          | Tham chiếu sai                                  | Báo tại ô `field`                                          |
+| 422  | `REFERENCE_NOT_FOUND`                                                     | Tham chiếu sai, chưa có mã riêng                | Hiện `message`                                             |
+| 422  | `IDEMPOTENCY_KEY_REUSED`                                                  | Dùng lại key cho body khác                      | Lỗi lập trình: sinh key mới cho mỗi lần submit             |
+| 423  | `ACCOUNT_LOCKED`                                                          | Khóa tạm 15 phút                                | Hiện `message` và `locked_until`                           |
+| 500  | `INTERNAL_ERROR`                                                          | Lỗi hệ thống                                    | Toast chung, cho phép thử lại                              |
 
 Lưu ý: `BRANCH_NOT_FOUND` trả `404` ở `PATCH /branches/{id}`, nhưng trả `422` khi là cơ sở được tham chiếu trong body (`branch_id`, `branch_ids`). FE nên rẽ nhánh theo `code` + `field`, không chỉ theo HTTP status.
 

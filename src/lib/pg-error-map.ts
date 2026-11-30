@@ -42,6 +42,103 @@ const byConstraint: Record<string, Mapped> = {
     message: 'Có cơ sở không tồn tại',
     field: 'branch_ids',
   },
+  classes_branch_id_branches_id_fkey: {
+    status: 422,
+    code: 'BRANCH_NOT_FOUND',
+    message: 'Cơ sở không tồn tại',
+    field: 'branch_id',
+  },
+  students_branch_id_branches_id_fkey: {
+    status: 422,
+    code: 'BRANCH_NOT_FOUND',
+    message: 'Cơ sở không tồn tại',
+    field: 'branch_id',
+  },
+  class_teachers_teacher_id_teachers_id_fkey: {
+    status: 422,
+    code: 'TEACHER_NOT_FOUND',
+    message: 'Có giáo viên không tồn tại',
+    field: 'teacher_ids',
+  },
+  class_schedules_teacher_id_teachers_id_fkey: {
+    status: 422,
+    code: 'TEACHER_NOT_FOUND',
+    message: 'Không tìm thấy giáo viên',
+    field: 'teacher_id',
+  },
+  class_schedules_room_id_rooms_id_fkey: {
+    status: 422,
+    code: 'ROOM_NOT_FOUND',
+    message: 'Không tìm thấy phòng',
+    field: 'room_id',
+  },
+  classes_dates_chk: {
+    status: 422,
+    code: 'VALIDATION_ERROR',
+    message: 'Ngày kết thúc phải sau ngày bắt đầu',
+    field: 'ends_on',
+  },
+  class_schedules_valid_dates_chk: {
+    status: 422,
+    code: 'VALIDATION_ERROR',
+    message: 'Ngày hết hiệu lực phải sau ngày bắt đầu hiệu lực',
+    field: 'valid_to',
+  },
+  enrollments_dates_chk: {
+    status: 422,
+    code: 'VALIDATION_ERROR',
+    message: 'Ngày kết thúc phải sau ngày bắt đầu học',
+    field: 'end_date',
+  },
+  teacher_rates_teacher_id_effective_from_key: {
+    status: 409,
+    code: 'RATE_EXISTS',
+    message: 'Giáo viên đã có đơn giá hiệu lực từ ngày này',
+    field: 'effective_from',
+  },
+  student_guardians_pkey: {
+    status: 409,
+    code: 'GUARDIAN_ALREADY_LINKED',
+    message: 'Phụ huynh này đã được gắn với học viên',
+    field: 'guardian_id',
+  },
+  student_guardians_guardian_id_guardians_id_fkey: {
+    status: 422,
+    code: 'GUARDIAN_NOT_FOUND',
+    message: 'Không tìm thấy phụ huynh',
+    field: 'guardian_id',
+  },
+  enrollments_one_live: {
+    status: 409,
+    code: 'ENROLLMENT_EXISTS',
+    message: 'Học viên đang có ghi danh còn hiệu lực trong lớp này',
+    field: 'class_id',
+  },
+  // Named RAISEs in trigger functions (RAISE ... USING CONSTRAINT = '<name>')
+  schedule_teacher_not_in_class: {
+    status: 409,
+    code: 'SCHEDULE_TEACHER_NOT_IN_CLASS',
+    message: 'Giáo viên của ca học phải là giáo viên phụ trách lớp',
+    field: 'teacher_id',
+  },
+  room_not_in_branch: {
+    status: 409,
+    code: 'ROOM_NOT_IN_BRANCH',
+    message: 'Phòng học phải thuộc cùng cơ sở với lớp',
+    field: 'room_id',
+  },
+  class_branch_has_rooms: {
+    status: 409,
+    code: 'CLASS_BRANCH_HAS_ROOMS',
+    message: 'Không thể đổi cơ sở: lớp còn ca học dùng phòng của cơ sở cũ',
+    field: 'branch_id',
+  },
+  room_branch_in_use: {
+    status: 409,
+    code: 'ROOM_BRANCH_IN_USE',
+    message: 'Không thể đổi cơ sở: phòng đang được lớp của cơ sở cũ sử dụng',
+    field: 'branch_id',
+  },
 };
 
 // Fallback by SQLSTATE when the constraint is not in the table above

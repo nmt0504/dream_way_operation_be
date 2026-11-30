@@ -132,6 +132,10 @@ export const students = core.table(
     userId: uuid('user_id')
       .unique('students_user_id_key')
       .references(() => users.id),
+    // managing branch; staff see students of their branches (see core.can_see_student)
+    branchId: uuid('branch_id')
+      .notNull()
+      .references(() => branches.id),
     // HV-NNNN, never reused
     code: text('code').notNull(),
     fullName: text('full_name').notNull(),
@@ -149,6 +153,7 @@ export const students = core.table(
     check('students_phone_format_chk', sql`${t.phone} IS NULL OR ${t.phone} ~ '^0[0-9]{9}$'`),
     index('students_search_trgm_idx').using('gin', t.searchText.op('gin_trgm_ops')),
     index('students_phone_idx').on(t.phone),
+    index('students_branch_idx').on(t.branchId),
   ],
 );
 

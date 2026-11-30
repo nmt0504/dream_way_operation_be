@@ -7,6 +7,7 @@ export const relations = defineRelations(schema, (r) => ({
   branches: {
     rooms: r.many.rooms(),
     classes: r.many.classes(),
+    students: r.many.students(),
     users: r.many.users({
       from: r.branches.id.through(r.userBranches.branchId),
       to: r.users.id.through(r.userBranches.userId),
@@ -43,6 +44,7 @@ export const relations = defineRelations(schema, (r) => ({
   },
   students: {
     user: r.one.users({ from: r.students.userId, to: r.users.id }),
+    branch: r.one.branches({ from: r.students.branchId, to: r.branches.id, optional: false }),
     // via the junction table to keep `relation` / `is_primary`
     guardianLinks: r.many.studentGuardians(),
     enrollments: r.many.enrollments(),

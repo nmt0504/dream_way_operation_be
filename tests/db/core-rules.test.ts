@@ -60,7 +60,7 @@ async function seed() {
   await tx.insert(s.classTeachers).values({ classId: klass!.id, teacherId: teacher!.id });
   const [student] = await tx
     .insert(s.students)
-    .values({ code: 'HV-0001', fullName: 'Nguyễn Văn A' })
+    .values({ branchId: branch!.id, code: 'HV-0001', fullName: 'Nguyễn Văn A' })
     .returning();
   const [enrollment] = await tx
     .insert(s.enrollments)
