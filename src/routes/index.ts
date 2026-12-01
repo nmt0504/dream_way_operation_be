@@ -1,14 +1,19 @@
 import { Router } from 'express';
 
 import { attendanceRecordsRouter } from '../modules/attendance/attendance.routes';
+import { auditLogsRouter } from '../modules/audit-logs/audit-logs.routes';
 import { authRouter } from '../modules/auth/auth.routes';
 import { branchesRouter } from '../modules/branches/branches.routes';
 import { classesRouter } from '../modules/classes/classes.routes';
+import { dashboardRouter } from '../modules/dashboard/dashboard.routes';
 import { enrollmentsRouter } from '../modules/enrollments/enrollments.routes';
 import { guardiansRouter } from '../modules/guardians/guardians.routes';
 import { invoicesRouter } from '../modules/invoices/invoices.routes';
 import { meRouter } from '../modules/me/me.routes';
+import { notificationsRouter } from '../modules/notifications/notifications.routes';
 import { paymentsRouter } from '../modules/payments/payments.routes';
+import { payrollRouter } from '../modules/payroll/payroll.routes';
+import { reportsRouter } from '../modules/reports/reports.routes';
 import { rolesRouter } from '../modules/roles/roles.routes';
 import { roomsRouter } from '../modules/rooms/rooms.routes';
 import { schedulesRouter } from '../modules/schedules/schedules.routes';
@@ -39,3 +44,8 @@ router.use('/sessions', sessionsRouter);
 router.use('/attendance-records', attendanceRecordsRouter);
 router.use('/invoices', invoicesRouter);
 router.use('/payments', paymentsRouter);
+router.use('/payroll', payrollRouter);
+router.use('/dashboard', dashboardRouter);
+router.use('/reports', reportsRouter);
+router.use('/notifications', notificationsRouter);
+router.use('/audit-logs', auditLogsRouter);

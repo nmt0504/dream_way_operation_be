@@ -18,6 +18,7 @@
     "job:generate-sessions": "tsx --env-file-if-exists=.env src/jobs/generate-sessions.cli.ts",
     "job:mark-overdue": "tsx --env-file-if-exists=.env src/jobs/mark-overdue.cli.ts",
     "job:generate-invoices": "tsx --env-file-if-exists=.env src/jobs/generate-invoices.cli.ts",
+    "job:notify-todo": "tsx --env-file-if-exists=.env src/jobs/notify-todo.cli.ts",
     "fees:migrate": "tsx --env-file-if-exists=.env scripts/migrate-fees.ts",
     "import-template:generate": "tsx --env-file-if-exists=.env scripts/generate-import-template.ts",
     "test": "vitest run",

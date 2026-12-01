@@ -33,6 +33,14 @@ export const PERMISSIONS = [
   'invoices.manage',
   // cancel invoices, void payments, run invoice generation (admin only)
   'invoices.admin',
+  // payroll periods: view, approve, reopen (admin only until business decides on staff access)
+  'payroll.manage',
+  // GET /dashboard; revenue is only returned to admins
+  'dashboard.read',
+  // monthly reports (admin only)
+  'reports.read',
+  // audit log (admin only)
+  'audit_logs.read',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -52,6 +60,7 @@ export const ROLE_PERMISSIONS: Record<OperationRole, readonly Permission[]> = {
     'attendance.take',
     'invoices.read',
     'invoices.manage',
+    'dashboard.read',
   ],
   teacher: [
     'branches.read',

@@ -8,6 +8,7 @@ import { AppError, notFoundError } from '../../lib/app-error';
 import { visibleClasses } from '../../lib/branch-scope';
 import { type Pagination, offsetOf, paged } from '../../lib/pagination';
 import type { AuthUser } from '../../middlewares/authenticate';
+import { assertPayrollOpen } from '../payroll/payroll.lock';
 import type { createRateBody, createTeacherBody, updateTeacherBody } from './teachers.schemas';
 
 type TeacherRow = typeof teachers.$inferSelect;
@@ -120,18 +121,22 @@ export async function listRates(teacherId: string) {
   return rows.map(rateDto);
 }
 
-// PAYROLL_LOCKED (rate effective inside an approved payroll period) is added in phase 4 [ĐC-8]
+// [ĐC-8] A rate whose effective date falls in an approved payroll period -> PAYROLL_LOCKED
 export async function createRate(teacherId: string, body: z.infer<typeof createRateBody>) {
   await getTeacher(teacherId);
-  const [row] = await db
-    .insert(teacherRates)
-    .values({
-      teacherId,
-      rateType: body.rate_type,
-      rate: body.rate,
-      effectiveFrom: body.effective_from,
-    })
-    .returning();
+  const row = await db.transaction(async (tx) => {
+    await assertPayrollOpen(tx, [body.effective_from.slice(0, 7)]);
+    const [inserted] = await tx
+      .insert(teacherRates)
+      .values({
+        teacherId,
+        rateType: body.rate_type,
+        rate: body.rate,
+        effectiveFrom: body.effective_from,
+      })
+      .returning();
+    return inserted;
+  });
   if (!row) throw new Error('insert returned no row');
   return rateDto(row);
 }

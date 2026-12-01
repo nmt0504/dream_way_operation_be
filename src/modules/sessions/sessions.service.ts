@@ -6,9 +6,10 @@ import { classes, rooms, sessions, teachers, vSessions } from '../../db/schema';
 import { type Tx, withActor } from '../../db/tx';
 import { AppError, notFoundError } from '../../lib/app-error';
 import { branchScope, visibleClasses, visibleSessions } from '../../lib/branch-scope';
-import { daysBetween, formatSlotVN, todayVN } from '../../lib/dates';
+import { daysBetween, formatSlotVN, monthOfVN, todayVN } from '../../lib/dates';
 import type { AuthUser } from '../../middlewares/authenticate';
 import { classNotFound } from '../classes/classes.service';
+import { assertPayrollOpen, monthsBetween } from '../payroll/payroll.lock';
 import { assertActiveTeachers } from '../teachers/teachers.service';
 import { type Warning, generateSessions } from './sessions.generator';
 import {
@@ -221,6 +222,7 @@ export async function createSession(user: AuthUser, body: z.infer<typeof createS
   await assertActiveTeachers(db, [body.teacher_id], 'teacher_id');
 
   return withActor(user.id, async (tx) => {
+    await assertPayrollOpen(tx, [monthOfVN(new Date(body.starts_at))]);
     const [row] = await tx
       .insert(sessions)
       .values({
@@ -257,6 +259,10 @@ export async function updateSession(
   }
 
   return withActor(user.id, async (tx) => {
+    await assertPayrollOpen(tx, [
+      monthOfVN(current.startsAt),
+      ...(body.starts_at ? [monthOfVN(new Date(body.starts_at))] : []),
+    ]);
     const [row] = await tx
       .update(sessions)
       .set({
@@ -285,12 +291,13 @@ export async function cancelSession(user: AuthUser, id: string, reason: string) 
   if (current.attendanceTakenAt) {
     throw new AppError(409, 'SESSION_ATTENDED', 'Buổi học đã điểm danh, không hủy được');
   }
-  await withActor(user.id, (tx) =>
-    tx
+  await withActor(user.id, async (tx) => {
+    await assertPayrollOpen(tx, [monthOfVN(current.startsAt)]);
+    await tx
       .update(sessions)
       .set({ status: 'cancelled', cancelReason: reason })
-      .where(eq(sessions.id, id)),
-  );
+      .where(eq(sessions.id, id));
+  });
   return loadSession(db, id);
 }
 
@@ -326,6 +333,7 @@ export async function bulkCancel(user: AuthUser, body: z.infer<typeof bulkCancel
   if (!classIds.length) return { cancelled: 0, skipped_attended: 0 };
 
   return withActor(user.id, async (tx) => {
+    await assertPayrollOpen(tx, monthsBetween(body.from, body.to));
     await generateSessions(tx, { classIds, until: body.to });
     const inRange = and(
       inArray(sessions.classId, classIds),

@@ -6,6 +6,18 @@ export const todayVN = () =>
 
 export const dateSchema = z.iso.date();
 
+// Payroll period / report month
+export const monthSchema = z
+  .string()
+  .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Tháng phải theo dạng YYYY-MM');
+
+// 'YYYY-MM' of an instant in Vietnam time
+export const monthOfVN = (d: Date) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(d).slice(0, 7);
+
+// '2026-10' -> '10/2026' for user-facing messages
+export const formatMonthVN = (month: string) => `${month.slice(5, 7)}/${month.slice(0, 4)}`;
+
 export const dateTimeSchema = z.iso.datetime({ offset: true });
 
 const vnFormat = new Intl.DateTimeFormat('vi-VN', {

@@ -15,10 +15,12 @@ import {
 import { type Tx, withActor } from '../../db/tx';
 import { AppError, notFoundError } from '../../lib/app-error';
 import { visibleClasses, visibleSessions } from '../../lib/branch-scope';
+import { monthOfVN } from '../../lib/dates';
 import { type Pagination, offsetOf } from '../../lib/pagination';
 import { seesSensitiveData } from '../../lib/permissions';
 import type { AuthUser } from '../../middlewares/authenticate';
 import { getVisibleClass } from '../classes/classes.service';
+import { assertPayrollOpen } from '../payroll/payroll.lock';
 import { type SessionRow, getVisibleSession, sessionDto } from '../sessions/sessions.service';
 import { assertStudentVisible } from '../students/students.service';
 import type { saveAttendanceBody, updateRecordBody } from './attendance.schemas';
@@ -207,6 +209,8 @@ export async function saveAttendance(
   assertCanEdit(user, session.attendanceTakenAt);
 
   return withActor(user.id, async (tx) => {
+    // [ĐC-8] covers first-time attendance too: it would change an approved payroll
+    await assertPayrollOpen(tx, [monthOfVN(session.startsAt)]);
     const roster = await rosterOf(tx, session);
     const byEnrollment = new Map(roster.map((r) => [r.enrollmentId, r]));
     const sent = new Map(body.records.map((r, i) => [r.enrollment_id, { ...r, index: i }]));
@@ -285,7 +289,11 @@ export async function updateRecord(
   body: z.infer<typeof updateRecordBody>,
 ) {
   const [current] = await db
-    .select({ record: attendanceRecords, takenAt: vSessions.attendanceTakenAt })
+    .select({
+      record: attendanceRecords,
+      takenAt: vSessions.attendanceTakenAt,
+      startsAt: vSessions.startsAt,
+    })
     .from(attendanceRecords)
     .innerJoin(vSessions, eq(vSessions.id, attendanceRecords.sessionId))
     .innerJoin(classes, eq(classes.id, vSessions.classId))
@@ -304,6 +312,7 @@ export async function updateRecord(
     body.absence_excused !== undefined ? body.absence_excused : current.record.absenceExcused;
 
   return withActor(user.id, async (tx) => {
+    await assertPayrollOpen(tx, [monthOfVN(current.startsAt)]);
     const [row] = await tx
       .update(attendanceRecords)
       .set({
